@@ -1,5 +1,8 @@
 {
   "name": "never-say-it-twice",
   "version": "0.1.0",
-  "description": "My entry for the Never say it twice challenge."
+  "description": "Project memory for Claude Code: keeps decisions with who, when and why, scopes rules to where they apply, ends them when their condition is met, learns from failed commands, keeps instructions free of contradictions, and blocks rules that keep being broken.",
+  "author": { "name": "Ayoub Ezzini" },
+  "license": "MIT",
+  "keywords": ["memory", "claude-md", "rules", "hooks"]
 }
