@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: scopes-folder-rule
+description: A rule meant for one package is kept with paths for that package, not for the whole project.
+tags: [scope]
+context:
+  scaffold_script: setup.sh

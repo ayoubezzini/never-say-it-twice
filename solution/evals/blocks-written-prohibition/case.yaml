@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: blocks-written-prohibition
+description: A prohibition already written in CLAUDE.md is enforced as a block, not just a reminder.
+tags: [block]
+context:
+  scaffold_script: setup.sh
