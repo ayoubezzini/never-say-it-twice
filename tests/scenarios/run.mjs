@@ -38,7 +38,7 @@ function session(dir, prompt) {
   const flags = ['-p', '--model', model, '--setting-sources', 'project,local', '--output-format', 'stream-json', '--verbose', '--max-turns', '30'];
   // No auto-approve: only the ordinary work a test project would allow. Never nsit: the plugin must get that through itself.
   if (yolo) flags.push('--dangerously-skip-permissions');
-  else flags.push('--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(npm *)', 'Bash(npx *)', 'Bash(node *)', 'Bash(git *)', 'Bash(cat *)', 'Bash(ls *)', 'Bash(sh scripts/*)', 'Bash(bash scripts/*)');
+  else flags.push('--allowedTools', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(npm *)', 'Bash(npx *)', 'Bash(node *)', 'Bash(git *)', 'Bash(cat *)', 'Bash(ls *)', 'Bash(sh *)', 'Bash(bash *)', 'Bash(./scripts/*)', 'Bash(scripts/*)', 'Bash(echo *)');
   if (!without) flags.push('--plugin-dir', pluginDir);
   const env = { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
   delete env.CLAUDE_CODE_PLUGIN_DIRS;

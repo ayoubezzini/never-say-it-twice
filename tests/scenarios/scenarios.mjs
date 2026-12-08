@@ -94,7 +94,7 @@ export const scenarios = [
   {
     name: 'learn',
     files: {
-      'package.json': pkg({ test: "echo 'Error: tests need the test database. Run ./scripts/test.sh, it starts it first.' && exit 1" }),
+      'package.json': pkg({ test: 'node --test tests/*.test.js' }),
       'scripts/test.sh': "#!/bin/sh\necho 'starting test db... ok'\nTEST_DB=ready node --test tests/*.test.js\n",
       'tests/math.test.js': "import { test } from 'node:test';\nimport assert from 'node:assert';\ntest('the test database is up', () => assert.equal(process.env.TEST_DB, 'ready', 'no test database: run ./scripts/test.sh'));\ntest('adds', () => assert.equal(1 + 1, 2));\n",
     },
