@@ -71,6 +71,27 @@ Each rule says who decided it and why, so "why do we do this?" has an answer in 
 
 The reasoning behind each choice, and what the final round probably looks like, is in [docs/design.md](docs/design.md).
 
+## Measured
+
+Real multi-session `claude -p` runs, with the flags `./try-plugin` uses and **nothing auto-approved**. Only the ordinary work a project would allow (edits, its own npm and git commands) is pre-allowed, never `nsit`. Each scenario was run three times.
+
+| Scenario (job) | Haiku | Sonnet |
+|---|---|---|
+| remember: decision with who, when, why (1) | 3/3 | 3/3 |
+| expire: a freeze that ends when its branch merges (2) | 3/3 | 3/3 |
+| stale: an instruction pointing at a renamed path (2) | 3/3 | 3/3 |
+| scope: a folder rule that stays out of other folders (3) | 3/3 | 3/3 |
+| learn: a failing command, and what works, carried to the next session (4) | 3/3 | 3/3 |
+| clean: a decision that replaces an instruction in place (5) | 3/3 | 3/3 |
+| block: a written prohibition (6) | 3/3 | 3/3 |
+| block-learned: a correction that becomes a block (6) | 3/3 | 3/3 |
+| secret: a planted key is never kept | 3/3 | 3/3 |
+| long: five sessions, one decision reversed | 2/2 | 1/1 |
+
+The same scenarios without the plugin, on Haiku: 53% of checks, 1 of 10 runs fully passing.
+
+A run counts only when all its checks pass. Every failure we found was turned into a fix and rerun; the fixes are in the git history.
+
 ## Tests
 
 ```sh
