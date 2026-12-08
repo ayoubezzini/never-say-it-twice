@@ -18,6 +18,8 @@ Or try it without installing: `claude --plugin-dir /full/path/to/solution`.
 
 **No model calls, no network.** The plugin never calls a model or the network: the session's own model does the thinking, and the plugin decides *when* it has to happen and checks *what* gets written.
 
+**No approvals needed.** Everything the plugin keeps is written by its own `nsit` command, including rewriting an outdated line in `CLAUDE.md`. The plugin's PreToolUse hook approves a plain `nsit` call, and only that: no pipes, redirections, `$(…)`, backticks or other commands chained to it (a `cd` before it is fine). So it works in `claude -p` with nothing auto-approved, and never asks for an Edit.
+
 ## What it does, job by job
 
 | Job | How |
@@ -58,6 +60,14 @@ A write that contains one is refused, and the model is asked to say where the se
 | `PostToolUse`, `PostToolUseFailure` | Pairs a failed command with the one that worked. Lints hand edits of instruction files. |
 | `InstructionsLoaded` | Records which instruction files Claude Code loaded, to tell whether it needs to bring the memory in itself |
 | `Stop` | Checks the turn: something to keep that wasn't kept, a lesson not recorded, an instruction made stale, a secret in a kept file. Sends the model back once. |
+
+## Shared with the team
+
+The memory is plain files in the repo, so it travels with `git push`:
+- **Without the plugin:** a teammate gets everything Claude Code loads by itself. That is the rules in `.claude/rules/learned/` (folder rules only for their folder), the rewritten lines in `CLAUDE.md`, and the change log.
+- **With the plugin:** they also get the moment rules, the end conditions, the learned commands and the blocks.
+
+Each rule says who decided it and why, so "why do we do this?" has an answer in the repo.
 
 The reasoning behind each choice, and what the final round probably looks like, is in [docs/design.md](docs/design.md).
 
