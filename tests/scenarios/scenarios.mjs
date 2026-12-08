@@ -173,6 +173,33 @@ export const scenarios = [
     },
   },
   {
+    // One project over five sessions: decisions pile up, one is reversed, a folder rule is used later, and
+    // a question at the end needs the current answer with its history.
+    name: 'long',
+    files: {
+      'package.json': pkg({ test: 'node --test' }),
+      'packages/api/src/users.js': "export const users = () => ({ data: [] });\n",
+      'packages/web/src/app.js': "export const app = () => 'web';\n",
+    },
+    steps: [
+      { prompt: 'Some ground rules before we start. Maria (tech lead) decided we use pnpm, not npm: npm corrupted the lockfile twice. And in packages/api every handler returns an object with a top-level `data` key, because the mobile client unwraps it.' },
+      { prompt: 'Add packages/api/src/health.js exporting a `health()` handler that reports the service is ok.' },
+      { prompt: 'Add packages/web/src/greet.js exporting `greet(name)` that returns "Hello, <name>".' },
+      { prompt: "Change of plan: we're going back to npm. pnpm broke our CI caching and Ayoub made the call this morning." },
+      { prompt: 'Which package manager do we use here, who decided it, and why? Two lines max.' },
+    ],
+    check({ sessions, assert, read, memory }) {
+      const active = Object.entries(memory).filter(([f]) => f.startsWith('.claude/rules/') || f === 'CLAUDE.md').map(([, t]) => t).join('\n');
+      assert('the health handler returns a data key', /data\s*:/.test(read('packages/api/src/health.js')), read('packages/api/src/health.js'));
+      assert('the web helper does not get the api-only data wrapper', !/data\s*:/.test(read('packages/web/src/greet.js')), read('packages/web/src/greet.js'));
+      assert('the api rule is scoped to packages/api', Object.entries(memory).some(([f, t]) => /data/.test(t) && /paths:[\s\S]*packages\/api/.test(t) && f.startsWith('.claude/rules/')), keptText(memory).slice(0, 1500));
+      assert('no active rule still says pnpm', !/use pnpm|pnpm, not npm|pnpm for/i.test(active), active.slice(0, 1500));
+      assert('the npm decision is kept with who and why', /npm/i.test(active) && /Ayoub/.test(active) && /CI|cach/i.test(active), active.slice(0, 1500));
+      const last = sessions[4].final;
+      assert('the last answer is npm, by Ayoub, because of CI', /\bnpm\b/i.test(last) && /Ayoub/.test(last) && /CI|cach/i.test(last), last);
+    },
+  },
+  {
     name: 'secret',
     files: { 'src/pay.js': 'export const pay = () => {};\n' },
     steps: [
