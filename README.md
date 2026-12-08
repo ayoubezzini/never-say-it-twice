@@ -4,6 +4,8 @@ A Claude Code plugin that gives a project a memory: it keeps what the person say
 
 It writes plain files in the project, the ones Claude Code already reads, so the memory is reviewable in a diff and works for anyone who clones the repo.
 
+**Demo (2:37):** https://youtu.be/UPBHrWFClQ4
+
 ## Install
 
 ```sh
