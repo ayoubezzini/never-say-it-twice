@@ -347,3 +347,21 @@ test('secrets said in words are caught; saying where a secret lives is fine', ()
   assert.equal(findSecrets('the token is in the CI secrets').length, 0);
   assert.equal(findSecrets('use password authentication for staging').length, 0);
 });
+
+test('the allowed alternative in a prohibition is never blocked', () => {
+  const { dir } = repo();
+  writeFileSync(join(dir, 'CLAUDE.md'), [
+    '- Never edit src/generated/ by hand; change schema/messages.json and run `npm run gen`.',
+    '- Never run `npm run db:reset`: it wipes the shared database. Use `npm run db:migrate`.',
+    "- Don't use `npm install` but `pnpm install`.",
+    '- Never use `yarn` - use `pnpm` instead.',
+  ].join('\n') + '\n');
+  const bash = (command) => check({ tool: 'Bash', input: { command }, projectDir: dir, items: [] });
+  assert.equal(bash('npm run gen'), null);
+  assert.equal(bash('npm run db:migrate'), null);
+  assert.equal(bash('pnpm install'), null);
+  assert.equal(bash('pnpm add dayjs'), null);
+  assert.ok(bash('npm run db:reset'));
+  assert.ok(bash('npm install left-pad'));
+  assert.ok(bash('yarn add dayjs'));
+});

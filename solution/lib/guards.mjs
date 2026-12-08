@@ -128,13 +128,18 @@ function looksLikePath(token) {
 function forbiddenClause(text) {
   const start = text.search(PROHIBITION);
   const rest = text.slice(start);
-  const firstTick = rest.indexOf('`');
-  if (firstTick === -1) return null;
-  const afterToken = rest.indexOf('`', firstTick + 1);
-  if (afterToken === -1) return null;
-  const tail = rest.slice(afterToken + 1);
-  const end = tail.search(/[,;:.](?:\s|$)|\s[—–-]\s|\b(?:instead|use|run|prefer|but|unless|except)\b/i);
-  return rest.slice(0, afterToken + 1 + (end === -1 ? tail.length : end));
+  // Punctuation inside backticks (`db:reset`, `a.b`) is part of a name, not the end of the clause.
+  const masked = rest.replace(/`[^`]*`/g, (m) => 'x'.repeat(m.length));
+  const stop = masked.search(/[,;:.](?:\s|$)|\s[—–-]\s/);
+  let clause = stop === -1 ? rest : rest.slice(0, stop);
+  // "Never use `npm` but `pnpm`": what comes after the first named thing and a turn word is the alternative.
+  const firstTick = clause.indexOf('`');
+  const afterToken = firstTick === -1 ? -1 : clause.indexOf('`', firstTick + 1);
+  if (afterToken !== -1) {
+    const turn = clause.slice(afterToken + 1).search(/\b(?:instead|prefer|but|unless|except|rather)\b/i);
+    if (turn !== -1) clause = clause.slice(0, afterToken + 1 + turn);
+  }
+  return clause.includes('`') ? clause : null;
 }
 
 let prohibitionCache = null;
@@ -143,7 +148,8 @@ export function prohibitions(projectDir) {
   if (prohibitionCache?.dir === projectDir) return prohibitionCache.list;
   const found = [];
   for (const file of instructionFiles(projectDir)) {
-    if (file.rel.startsWith('.claude/never-say-it-twice')) continue;
+    // The plugin's own items carry their exact block already; their prose is not parsed again.
+    if (file.rel.startsWith('.claude/never-say-it-twice') || file.rel.startsWith('.claude/rules/learned/')) continue;
     // A CLAUDE.md in a subfolder speaks about that folder; rules files speak from the project root.
     const base = /CLAUDE(\.local)?\.md$/i.test(file.rel) ? dirname(file.rel) : '.';
     let inFront = false;
