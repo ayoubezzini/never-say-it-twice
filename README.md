@@ -65,6 +65,6 @@ The reasoning behind each choice, and what the final round probably looks like, 
 
 ```sh
 node --test tests/unit/*.test.mjs          # the CLI, conditions, stale detection, guards, secrets
-node tests/scenarios/run.mjs --runs 3      # multi-session scenarios with real Claude sessions (uses your Claude usage)
+node tests/scenarios/run.mjs --runs 3      # multi-session scenarios, real Claude sessions, Haiku, no auto-approve (uses your Claude usage)
 node tests/scenarios/run.mjs --without     # the same, without the plugin, as a baseline
 ```
