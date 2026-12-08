@@ -2,7 +2,7 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { runChecks } from './cli.mjs';
-import { evaluate } from './conditions.mjs';
+import { evaluate, impliedCondition } from './conditions.mjs';
 import { cues } from './cues.mjs';
 import { git } from './git.mjs';
 import { matchesAny } from './glob.mjs';
@@ -55,6 +55,42 @@ function ensurePointer(dir) {
       writeFileSync(file, `# ${dir.split('/').pop()}\n\n${line}\n`);
     }
   } catch { /* read-only checkout: the memory still works without the pointer */ }
+}
+
+const lessonNudge = (failed, works) => `never-say-it-twice: \`${failed}\` failed and \`${works}\` worked. If that is how this project really works (not just a bug you fixed in between), record it so the next session does it right the first time: nsit learn "<how it works>" --failed ${shq(failed)} --works ${shq(works)} --why "<the cause>". Otherwise: nsit skip "<why>".`;
+
+const INSPECTION = /^(?:cat|ls|head|tail|less|grep|rg|ag|find|fd|which|type|command|test|\[|echo|printf|stat|file|wc|diff|sort|uniq|cut|tr|sed -n|awk|tee|true|false|cd|pwd|exit|git (?:diff|status|log|show|branch|rev-parse|ls-files)|node -e|python3? -c)\b/;
+const FAILED_OUTPUT = /(?:^|\n)\s*(?:# fail [1-9]|npm (?:ERR!|error)|FAIL\b|Tests?:.*\b[1-9]\d* failed)|\bcommand not found\b|\bnot ok \d+|\bError: Cannot find module\b|\b[1-9]\d* (?:failed|failing)\b/i;
+
+// The commands in a line that do the work, without redirections and the inspection around them.
+function realCommands(command) {
+  const plain = String(command).replace(/\s*\d*>>?\s*&\s*\d+/g, '').replace(/\s*\d*>>?\s*\S+/g, '');
+  return splitCommands(plain).filter((p) => !INSPECTION.test(p));
+}
+
+function toolOutput(response) {
+  if (!response) return '';
+  if (typeof response === 'string') return response;
+  return [response.stdout, response.stderr, response.output].filter((x) => typeof x === 'string').join('\n');
+}
+
+// Per real command, did it work? From printed exit codes when there is one per command, else from the output
+// as a whole when there is a single real command. Null when the output says nothing either way.
+function outputVerdicts(command, output) {
+  const cmds = realCommands(command);
+  if (!cmds.length || !output) return null;
+  const codes = [...output.matchAll(/\bexit(?:[ _]?code)?\s*[:=]\s*(\d+)/gi)].map((m) => Number(m[1]));
+  if (codes.length === cmds.length && codes.length > 0) return cmds.map((c, i) => ({ command: c, ok: codes[i] === 0 }));
+  if (cmds.length === 1 && (FAILED_OUTPUT.test(output) || codes.some((c) => c !== 0))) return [{ command: cmds[0], ok: false }];
+  return null;
+}
+
+function noteFailure(dir, sessionId, command) {
+  stateFile.update(dir, (state) => {
+    const s = stateFile.session(state, sessionId);
+    s.failures.push({ command, at: Date.now() });
+    s.failures = s.failures.slice(-10);
+  });
 }
 
 const GENERIC = new Set(['src', 'app', 'apps', 'lib', 'libs', 'test', 'tests', 'packages', 'services', 'modules', 'components', 'internal', 'pkg', 'cmd']);
@@ -149,6 +185,9 @@ export const handlers = {
       s.turn += 1;
       s.turn_started = Date.now();
       s.cues = kinds;
+      // A condition the person stated ("until the redesign branch is merged"), so nsit add can keep it if the model drops it.
+      const implied = impliedCondition(prompt);
+      s.implied = implied ? { ...implied, sentence: redact(implied.sentence, { projectDir: dir }).slice(0, 300) } : null;
       s.lessons = (s.lessons || []).filter((l) => !l.done);
       // Claude Code skips project instructions in some places (we saw it under the system temp folder).
       // If none of the project's instruction files were reported loaded, bring in the always-on ones ourselves.
@@ -262,13 +301,8 @@ export const handlers = {
     const dir = projectDir(input);
     const command = redact(String(input.tool_input?.command || ''), { projectDir: dir }).slice(0, 300);
     if (!command || /^\s*nsit\b/.test(command)) return null;
-    // Looking around (cat, ls, grep, git diff...) fails all the time without saying anything about the project.
-    if (splitCommands(command).every((p) => /^(?:cat|ls|head|tail|less|grep|rg|ag|find|fd|which|type|command|test|\[|echo|printf|stat|file|wc|diff|git (?:diff|status|log|show|branch|rev-parse|ls-files)|node -e|python3? -c)\b/.test(p))) return null;
-    stateFile.update(dir, (state) => {
-      const s = stateFile.session(state, input.session_id);
-      s.failures.push({ command, at: Date.now() });
-      s.failures = s.failures.slice(-10);
-    });
+    if (!realCommands(command).length) return null;
+    noteFailure(dir, input.session_id, command);
     return null;
   },
 
@@ -277,11 +311,30 @@ export const handlers = {
     if (input.tool_name === 'Bash') {
       const command = redact(String(input.tool_input?.command || ''), { projectDir: dir }).slice(0, 300);
       if (/^\s*nsit\b/.test(command)) return null;
+      // `npm test 2>&1; echo "exit=$?"` or `npm test | tail` succeeds as a tool call even when the command failed.
+      const verdicts = outputVerdicts(command, toolOutput(input.tool_response));
+      if (verdicts) {
+        const failed = verdicts.find((v) => !v.ok);
+        if (!failed) return null;
+        noteFailure(dir, input.session_id, failed.command);
+        const works = verdicts.slice(verdicts.indexOf(failed) + 1).find((v) => v.ok);
+        if (!works) return null;
+        stateFile.update(dir, (state) => {
+          const s = stateFile.session(state, input.session_id);
+          const f = s.failures[s.failures.length - 1];
+          if (f) f.resolved = true;
+          s.lessons ||= [];
+          s.lessons.push({ failed: failed.command, works: works.command, done: false });
+        });
+        return context('PostToolUse', lessonNudge(failed.command, works.command));
+      }
       let lesson = null;
       stateFile.update(dir, (state) => {
         const s = stateFile.session(state, input.session_id);
         const open = s.failures.filter((f) => !f.resolved);
-        const significant = (c) => new Set(c.toLowerCase().split(/[^a-z0-9:_.-]+/).filter((t) => t.length > 2 && !['cd', 'run', 'exec', 'sudo', 'npx', 'the', 'and'].includes(t)));
+        // What the command is about, without the runner: "npm test" and "./scripts/test.sh" are both about "test".
+        const RUNNERS = ['cd', 'run', 'exec', 'sudo', 'npx', 'npm', 'pnpm', 'yarn', 'bun', 'node', 'php', 'python', 'python3', 'bash', 'sh', 'scripts', 'bin', 'the', 'and', 'echo', 'exit'];
+        const significant = (c) => new Set(c.toLowerCase().split(/[^a-z0-9:_-]+/).filter((t) => t.length > 2 && !RUNNERS.includes(t)));
         const now = significant(command);
         const match = open.reverse().find((f) => [...significant(f.command)].some((t) => now.has(t)) && f.command !== command);
         if (match) {
@@ -292,7 +345,7 @@ export const handlers = {
         }
       });
       if (lesson) {
-        return context('PostToolUse', `never-say-it-twice: \`${lesson.command}\` failed earlier and \`${command}\` worked. If that is how this project really works (not just a bug you fixed in between), record it so the next session does it right the first time: nsit learn "<how it works>" --failed ${shq(lesson.command)} --works ${shq(command)} --why "<the cause>". Otherwise: nsit skip "<why>".`);
+        return context('PostToolUse', lessonNudge(lesson.command, command));
       }
       return null;
     }
@@ -386,6 +439,7 @@ export async function run(event) {
     if (out) process.stdout.write(JSON.stringify(out));
   } catch (err) {
     // Fail open: never block the person's work because of a bug here. Leave a trace for debugging.
+    if (process.env.NSIT_DEBUG) process.stderr.write(`${err?.stack || err}\n`);
     try {
       const dir = projectDir(input);
       appendFileSync(join(dir, PLUGIN_DIR, 'errors.log'), `${new Date().toISOString()} ${event}: ${redact(String(err?.stack || err)).slice(0, 500)}\n`);

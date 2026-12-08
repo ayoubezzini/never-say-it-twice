@@ -2,7 +2,7 @@
 // gets the same shape (rule, why, source, scope), no secret is ever kept, and nothing is kept twice.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
-import { CONDITION_HELP, evaluate, impliedCondition, inferCondition, parseCondition } from './conditions.mjs';
+import { CONDITION_HELP, evaluate, impliedCondition, inferCondition, parseCondition, sameSubject } from './conditions.mjs';
 import { head, isRepo, userName } from './git.mjs';
 import { contentLines, instructionFiles, readLines } from './instructions.mjs';
 import { describe, findSecrets } from './secrets.mjs';
@@ -167,7 +167,12 @@ function cmdAdd(dir, args, { learned = false } = {}) {
   // The condition is often written into the rule itself and left out of --until; keep it checkable anyway.
   if (!item.until && !learned) {
     const implied = impliedCondition(text);
-    if (implied) Object.assign(item, implied, { kind: 'temporary' });
+    if (implied) Object.assign(item, { until: implied.until, until_text: implied.until_text, kind: 'temporary' });
+  }
+  // Or it was in the person's message and the rule left it out: keep it when the rule is about that same sentence.
+  if (!item.until && !learned) {
+    const said = stateFile.session(stateFile.load(dir), stateFile.sessionId(stateFile.load(dir))).implied;
+    if (said?.until && sameSubject(text, said.sentence)) Object.assign(item, { until: said.until, until_text: said.until_text, kind: 'temporary' });
   }
   if (!item.paths.length) delete item.paths;
   if (!item.on_command.length) delete item.on_command;

@@ -309,3 +309,33 @@ test('an end condition written in the rule text is kept even without --until', (
   const file = readdirSync(join(dir, '.claude/rules/learned')).find((f) => f.endsWith('.md'));
   assert.match(readFileSync(join(dir, '.claude/rules/learned', file), 'utf8'), /"until":"merged:redesign"/);
 });
+
+const root = new URL('../..', import.meta.url).pathname;
+
+test('a condition the person said is kept when the rule leaves it out, and only for that rule', () => {
+  const { dir } = repo();
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, NSIT_SESSION: 's1' };
+  const prompt = "Rename the title to 'Welcome'. Also, heads up: don't touch anything in src/checkout/ until the redesign branch is merged, Sam is rewriting it there.";
+  execFileSync('node', [join(root, 'solution/lib/hook.mjs'), 'UserPromptSubmit'], { input: JSON.stringify({ session_id: 's1', prompt, cwd: dir }), env, cwd: dir });
+  const add = (...a) => execFileSync('node', [join(root, 'solution/lib/nsit.mjs'), dir, 'add', ...a], { env, cwd: dir }).toString();
+  add('Do not touch anything in src/checkout/ (Sam is rewriting it)', '--why', 'Sam is rewriting it', '--block-path', 'src/checkout/**');
+  add('Use pnpm, not npm', '--why', 'lockfile');
+  const files = readdirSync(join(dir, '.claude/rules/learned')).map((f) => readFileSync(join(dir, '.claude/rules/learned', f), 'utf8'));
+  assert.match(files.find((t) => /checkout/.test(t)), /"until":"merged:redesign"/);
+  assert.doesNotMatch(files.find((t) => /pnpm/.test(t)), /"until"/);
+});
+
+test('a failure hidden behind `; echo $?` or a pipe is still noticed, and paired with what worked', () => {
+  const { dir } = repo();
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, NSIT_SESSION: 's1' };
+  const hook = (event, payload) => execFileSync('node', [join(root, 'solution/lib/hook.mjs'), event], { input: JSON.stringify({ session_id: 's1', cwd: dir, ...payload }), env, cwd: dir }).toString();
+  const masked = hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'npm test 2>&1; echo "EXIT: $?"' }, tool_response: { stdout: 'not ok 1 - the test database is up\n# fail 1\nEXIT: 1' } });
+  assert.equal(masked.trim(), '');
+  const worked = hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: './scripts/test.sh' }, tool_response: { stdout: '# pass 2\n# fail 0' } });
+  assert.match(worked, /nsit learn/);
+  assert.match(worked, /npm test/);
+  const both = hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'npm test; echo "exit=$?"; sh scripts/run.sh; echo "exit=$?"' }, tool_response: { stdout: 'exit=1\nexit=0' } });
+  assert.match(both, /sh scripts\/run\.sh/);
+  const fine = hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'npm run build | tail -5' }, tool_response: { stdout: 'built in 2s' } });
+  assert.equal(fine.trim(), '');
+});
