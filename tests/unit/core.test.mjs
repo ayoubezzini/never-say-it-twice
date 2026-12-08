@@ -339,3 +339,11 @@ test('a failure hidden behind `; echo $?` or a pipe is still noticed, and paired
   const fine = hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'npm run build | tail -5' }, tool_response: { stdout: 'built in 2s' } });
   assert.equal(fine.trim(), '');
 });
+
+test('secrets said in words are caught; saying where a secret lives is fine', () => {
+  assert.ok(findSecrets('the staging password is hunter2-staging-pw').length);
+  assert.ok(findSecrets('the password for staging is S3cret!pw').length);
+  assert.equal(findSecrets('the password is stored in 1Password').length, 0);
+  assert.equal(findSecrets('the token is in the CI secrets').length, 0);
+  assert.equal(findSecrets('use password authentication for staging').length, 0);
+});

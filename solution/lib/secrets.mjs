@@ -14,6 +14,9 @@ const PATTERNS = [
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
   ['a URL with a password', /[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/gi],
   ['a bearer token', /[Bb]earer\s+[A-Za-z0-9._~+/-]{20,}/g],
+  // Said in words: "the staging password is hunter2-pw". Only the value, and only when it looks like one
+  // (a digit or symbol in it), so "the password is stored in 1Password" stays.
+  ['a password or key said in words', /(?<=\b(?:password|passwd|passphrase|pwd|secret|token|api[ _-]?key|access[ _-]?key)\b(?:\s+(?:for|of|on|to|in)\s+[\w.-]+)?\s+(?:is|was|=|:)\s+["'`]?)(?=[^\s"'`]*[0-9!@#$%^&*+=?~])(?!https?:)[^\s"'`,;]{6,}/gi],
   ['a JSON web token', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
   // NAME=value or name: value where the name says it is secret, and the value is not a placeholder or a reference.
   // NAME=value, name: value or "name": "value" where the name says it is secret, and the value is not a placeholder.
