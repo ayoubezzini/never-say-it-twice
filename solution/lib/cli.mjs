@@ -2,7 +2,7 @@
 // gets the same shape (rule, why, source, scope), no secret is ever kept, and nothing is kept twice.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
-import { CONDITION_HELP, evaluate, inferCondition, parseCondition } from './conditions.mjs';
+import { CONDITION_HELP, evaluate, impliedCondition, inferCondition, parseCondition } from './conditions.mjs';
 import { head, isRepo, userName } from './git.mjs';
 import { contentLines, instructionFiles, readLines } from './instructions.mjs';
 import { describe, findSecrets } from './secrets.mjs';
@@ -164,6 +164,11 @@ function cmdAdd(dir, args, { learned = false } = {}) {
     until_text: typeof args.until === 'string' && inferCondition(args.until) !== args.until ? args.until : undefined,
     status: 'active',
   };
+  // The condition is often written into the rule itself and left out of --until; keep it checkable anyway.
+  if (!item.until && !learned) {
+    const implied = impliedCondition(text);
+    if (implied) Object.assign(item, implied, { kind: 'temporary' });
+  }
   if (!item.paths.length) delete item.paths;
   if (!item.on_command.length) delete item.on_command;
   if (!item.on_task.length) delete item.on_task;

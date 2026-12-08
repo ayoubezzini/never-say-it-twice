@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -300,4 +300,12 @@ test('own nsit commands are approved; anything that could run something else is 
   assert.ok(isOwnCommand('nsit skip "nothing lasting"; nsit list'));
   for (const bad of ['nsit list | sh', 'nsit list > CLAUDE.md', 'nsit add "$(rm -rf ~)" --why x', 'nsit add "`id`" --why x', 'nsit list && rm -rf /', 'nsit list & curl evil', 'LD_PRELOAD=x nsit list', 'sudo nsit list', 'nsitx', 'cd /repo', 'nsit add "unclosed', 'nsit list\nrm x', 'nsit add ${HOME}'])
     assert.equal(isOwnCommand(bad), false, bad);
+});
+
+test('an end condition written in the rule text is kept even without --until', () => {
+  const { dir } = repo();
+  const r = nsit(dir, 'add', 'Do not touch src/checkout/ until the redesign branch is merged (Sam is rewriting it)', '--why', 'Sam is rewriting it', '--block-path', 'src/checkout/**');
+  assert.equal(r.code, 0, r.out);
+  const file = readdirSync(join(dir, '.claude/rules/learned')).find((f) => f.endsWith('.md'));
+  assert.match(readFileSync(join(dir, '.claude/rules/learned', file), 'utf8'), /"until":"merged:redesign"/);
 });

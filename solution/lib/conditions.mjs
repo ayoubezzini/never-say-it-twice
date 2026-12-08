@@ -29,6 +29,17 @@ export function inferCondition(text) {
   return t;
 }
 
+// A checkable end condition written inside a rule's own words ("... until the redesign branch is merged"),
+// for when it was not passed as --until. Only a condition the plugin can check counts.
+export function impliedCondition(text) {
+  for (const m of String(text || '').matchAll(/\b(?:until|till|as long as|while)\s+([^.;:()\n]{3,80})/gi)) {
+    const clause = m[1].replace(/,.*$/, '').trim();
+    const c = inferCondition(clause);
+    if (parseCondition(c).type !== 'text') return { until: c, until_text: `until ${clause}` };
+  }
+  return null;
+}
+
 // Semver-like: 2.0.0-beta.1 comes before 2.0.0.
 export function compareVersions(a, b) {
   const [ca, pa = ''] = String(a).replace(/^v/, '').split('-', 2);
