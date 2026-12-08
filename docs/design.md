@@ -28,6 +28,19 @@ Scenarios we expect, one per job (and what a run is likely checked on):
 
 Plus the long project: many sessions, so memory must stay small and consistent over time.
 
+### Confirmed by the organizers (hackathon Slack, 4 to 8 Dec)
+
+- They run the plugin the way `./try-plugin` does, with the test project's own settings and **no auto-approve**. "Best not to make your plugin depend on a tool call being approved."
+- The model is "haiku to sonnet, depending on the task complexity".
+- Node.js will be there. Still, check for it and fail gracefully, and list it in the README.
+- A secret means credentials. Keep a setting's name and purpose, never its value.
+- There is no time or cost limit, but a plugin must not make sessions feel slower. That rules out a model call on every action.
+- Sharing with a teammate is not scored but is "worth showing". Anything committed reaches them.
+
+What this changed:
+- Our first runs used `--dangerously-skip-permissions`, which hid the biggest risk. Without auto-approve, `nsit add` waited on a prompt nobody answered and nothing was kept. The PreToolUse hook now approves a plain `nsit` call (and nothing that could run anything else).
+- The scenarios now run on Haiku and Sonnet with no auto-approve, allowing only the ordinary work a project would allow.
+
 ## 2. Principles that follow
 
 1. **Native files are the memory.** Claude Code already loads `CLAUDE.md` at start and `.claude/rules/*.md` either at start (no `paths`) or when a matching file is touched (`paths:` frontmatter) **[probed: InstructionsLoaded reports `session_start` vs `path_glob_match`; rules in subfolders of `.claude/rules/` load too]**. So scoping is done by the tool itself, the memory works even if a hook fails, and a grader reading the repo finds it where any Claude Code user would look.
