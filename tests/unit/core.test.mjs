@@ -291,3 +291,13 @@ test('guards: a quoted sed script is one word, so only the real target counts as
   assert.deepEqual(shellWrites("sed -i 's#src/generated/x#y#' notes.md"), ['notes.md']);
   assert.ok(shellWrites('echo hi > "src/generated/a b.js"').includes('src/generated/a b.js') || shellWrites('echo hi > src/generated/a.js').includes('src/generated/a.js'));
 });
+
+test('own nsit commands are approved; anything that could run something else is not', async () => {
+  const { isOwnCommand } = await import('../../solution/lib/guards.mjs');
+  assert.ok(isOwnCommand('nsit add "Use pnpm, not npm" --why "lockfile broke twice" --who "Maria"'));
+  assert.ok(isOwnCommand("nsit add 'Run `make test` first' --why 'CI'"));
+  assert.ok(isOwnCommand('cd /repo && nsit list'));
+  assert.ok(isOwnCommand('nsit skip "nothing lasting"; nsit list'));
+  for (const bad of ['nsit list | sh', 'nsit list > CLAUDE.md', 'nsit add "$(rm -rf ~)" --why x', 'nsit add "`id`" --why x', 'nsit list && rm -rf /', 'nsit list & curl evil', 'LD_PRELOAD=x nsit list', 'sudo nsit list', 'nsitx', 'cd /repo', 'nsit add "unclosed', 'nsit list\nrm x', 'nsit add ${HOME}'])
+    assert.equal(isOwnCommand(bad), false, bad);
+});

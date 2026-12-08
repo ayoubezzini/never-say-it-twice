@@ -49,6 +49,44 @@ export function tokenize(command) {
 
 export const splitCommands = (command) => tokenize(command).map((w) => w.join(' '));
 
+// True only for a plain call of the plugin's own `nsit` command (optionally after `cd <dir> &&`), with nothing that
+// could run anything else: no pipes, redirections, background jobs, subshells, command substitution or env prefixes.
+// The hook approves these, so recording a decision never waits on a permission prompt nobody will answer.
+export function isOwnCommand(command) {
+  const s = String(command || '').trim();
+  if (!s || s.length > 8000) return false;
+  let quote = null;
+  const segments = [];
+  let cur = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote === "'") { if (c === "'") quote = null; cur += c; continue; }
+    if (c === '`' || (c === '$' && (s[i + 1] === '(' || s[i + 1] === '{'))) return false;
+    if (quote === '"') {
+      if (c === '\\' && i + 1 < s.length) { cur += c + s[++i]; continue; }
+      if (c === '"') quote = null;
+      cur += c;
+      continue;
+    }
+    if (c === "'" || c === '"') { quote = c; cur += c; continue; }
+    if (c === '\\') {
+      if (s[i + 1] === '\n') { i++; cur += ' '; continue; }
+      cur += c + (s[i + 1] ?? '');
+      i++;
+      continue;
+    }
+    if (c === '&' && s[i + 1] === '&') { segments.push(cur); cur = ''; i++; continue; }
+    if (c === ';') { segments.push(cur); cur = ''; continue; }
+    if ('|&<>()\n{}'.includes(c)) return false;
+    cur += c;
+  }
+  if (quote) return false;
+  segments.push(cur);
+  const parts = segments.map((p) => p.trim());
+  if (parts.some((p) => !p)) return false;
+  return parts.some((p) => /^nsit(?:\s|$)/.test(p)) && parts.every((p) => /^nsit(?:\s|$)/.test(p) || /^cd\s+\S+$/.test(p));
+}
+
 // The text inside quotes is data (an echo, a commit message, a grep pattern), not a command to run.
 function isDataCommand(part) {
   return /^(?:echo|printf|grep|rg|ag|git (?:commit|log|grep|show)|cat|less|head|tail|nsit)\b/.test(part);

@@ -6,7 +6,7 @@ import { evaluate } from './conditions.mjs';
 import { cues } from './cues.mjs';
 import { git } from './git.mjs';
 import { matchesAny } from './glob.mjs';
-import { check, commandMatches, splitCommands } from './guards.mjs';
+import { check, commandMatches, isOwnCommand, splitCommands } from './guards.mjs';
 import { describe, findSecrets, redact } from './secrets.mjs';
 import * as stateFile from './state.mjs';
 import { ENDED_DIR, LOG_FILE, MOMENTS_DIR, PLUGIN_DIR, RULES_DIR, Store } from './store.mjs';
@@ -22,8 +22,9 @@ const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
 
 const context = (event, text) => ({ hookSpecificOutput: { hookEventName: event, additionalContext: text.slice(0, MAX_CONTEXT) } });
 const deny = (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
+const allow = (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: reason } });
 
-const PROTOCOL = `never-say-it-twice keeps this project's memory. The \`nsit\` command is on your PATH; it is the only way to change that memory.
+const PROTOCOL = `never-say-it-twice keeps this project's memory. The \`nsit\` command is on your PATH; it is the only way to change that memory. It is pre-approved: run each nsit command on its own (not piped or chained with other commands) and it runs without asking.
 - When the person states a decision, preference, rule, correction or temporary constraint meant to outlast this task, record each one right away, before acting on it:
   nsit add "<the rule>" --why "<their reason; if none was given: not stated>" --who "<who decided: 'the user' unless they said someone else decided>" [--paths "<glob>"] [--until "<condition>"]
   Scope: leave it out for anything about the whole project (tools, conventions, how to work). --paths "<glob>" when it is about one folder or file type. --on-task "<words>" for one kind of task. --on-command "<cmd>" only for a step to take right before that command (like "run lint before git commit").
@@ -177,6 +178,8 @@ export const handlers = {
     const store = new Store(dir);
     const tool = input.tool_name;
     const toolInput = input.tool_input || {};
+    // The plugin's own command only writes the project's memory files, and refuses secrets itself.
+    if (tool === 'Bash' && isOwnCommand(toolInput.command)) return allow('never-say-it-twice: its own nsit command');
     let items = store.active();
 
     // Re-check conditions of items that could block this action, so a rule whose release just shipped does not block.
